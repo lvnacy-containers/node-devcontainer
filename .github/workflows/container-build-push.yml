@@ -1,4 +1,4 @@
-name: Build and Push Docker Image
+name: Build and Push Container Image
 
 on:
   push:
@@ -13,6 +13,8 @@ on:
 env:
   REGISTRY: docker.io
   IMAGE_NAME: lvnacy/node-devcontainer
+  GHCR_REGISTRY: ghcr.io
+  GHCR_IMAGE_NAME: lvnacy-containers/node-devcontainer
 
 jobs:
   build-and-push:
@@ -36,11 +38,21 @@ jobs:
         username: ${{ secrets.DOCKERHUB_USERNAME }}
         password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+    - name: Log in to GitHub Container Registry
+      if: github.event_name != 'pull_request'
+      uses: lvnacy-actions/login-action@5e57cd118135c172c3672efd75eb46360885c0ef
+      with:
+        registry: ${{ env.GHCR_REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
     - name: Extract metadata
       id: meta
       uses: lvnacy-actions/metadata-action@c1e51972afc2121e065aed6d45c65596fe445f3f
       with:
-        images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        images: |
+          ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          ${{ env.GHCR_REGISTRY }}/${{ env.GHCR_IMAGE_NAME }}
         tags: |
           type=ref,event=branch
           type=ref,event=pr
@@ -50,7 +62,8 @@ jobs:
           type=raw,value=latest,enable={{is_default_branch}}
           type=schedule,pattern=weekly-{{date 'YYYYMMDD'}}
 
-    - name: Build and push Docker image
+    - name: Build and push Container image
+      id: build
       uses: lvnacy-actions/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
       with:
         context: .
@@ -61,10 +74,6 @@ jobs:
         labels: ${{ steps.meta.outputs.labels }}
         cache-from: type=gha
         cache-to: type=gha,mode=max
-        build-args: |
-          BUILDTIME=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
-          VERSION=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.version'] }}
-          REVISION=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.revision'] }}
 
     - name: Update Docker Hub description
       if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -75,11 +84,17 @@ jobs:
         repository: ${{ env.IMAGE_NAME }}
         readme-filepath: ./.github/README.md
 
-    - name: Generate security report
+    - name: Scan image with Trivy
       if: github.event_name != 'pull_request'
-      uses: lvnacy-actions/scout-action@f8c776824083494ab0d56b8105ba2ca85c86e4de
+      uses: lvnacy-actions/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      env:
+        # Needed because new GHCR packages start out private.
+        TRIVY_USERNAME: ${{ github.actor }}
+        TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
       with:
-        command: cves
-        image: ${{ env.IMAGE_NAME }}:latest
-        only-severities: critical,high
-        exit-code: true
+        # Scan exactly what was just pushed (by digest), not a moving tag.
+        image-ref: ${{ env.GHCR_REGISTRY }}/${{ env.GHCR_IMAGE_NAME }}@${{ steps.build.outputs.digest }}
+        scanners: vuln
+        severity: CRITICAL,HIGH
+        ignore-unfixed: true
+        exit-code: '1'
