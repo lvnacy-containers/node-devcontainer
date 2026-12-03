@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `.github/SPEC.md`: specification of the image contract, the Dockerfile and its rationale, the CI workflow, runtime compatibility, a verification checklist and known limitations
+- Derived-image pattern for per-project toolchains: specification section 7 and an example in `examples/derived-image/` (documented, not yet verified)
+- Images are also published to GitHub Container Registry (`ghcr.io/lvnacy-containers/node-devcontainer`) alongside Docker Hub
+- `BASE_IMAGE` build argument for building from a mirror or an alternative registry
+- README sections for running the image with Podman and Apple's `container`
+
+### Changed
+- Base images are fully qualified (`docker.io/library/debian:13-slim`) so every OCI runtime resolves them identically
+- Dockerfile commentary moved into `.github/SPEC.md`; the Dockerfile keeps a single header comment pointing to it
+- README slimmed to quick-start material, with absolute links to the specification (it doubles as the Docker Hub description, where relative links break)
+- Removed the `# syntax=docker/dockerfile:1` directive; no BuildKit-only features are used
+- Security scan switched from Docker Scout to Trivy (`lvnacy-actions/trivy-action`, fork of `aquasecurity/trivy-action` pinned to v0.36.0). It scans the pushed image by digest and ignores vulnerabilities with no available fix
+- README documents that the toolchain baked into the image is read-only, and no longer assumes Docker specifically
+
+### Fixed
+- Runtime-stage cleanup used brace expansion, which `/bin/sh` (dash) does not perform, so `/var/lib/apt` was never removed
+- Removed unused `BUILDTIME`, `VERSION` and `REVISION` build arguments from the workflow (OCI labels already come from the metadata action)
+- Corrected a comment claiming `dpkg -l` still works after the dpkg binaries are removed
+
 ## [2.0.0] - 2026-09-15
 
 ### Added

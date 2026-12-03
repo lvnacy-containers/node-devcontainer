@@ -1,128 +1,85 @@
 # Node.js Dev Container
 
-A production-ready Dockerfile optimized for VS Code's Dev Container extension, providing a complete Node.js development environment with mise for version management.
+A hardened Node.js development image with Node 24, pnpm 12 and TypeScript 7 managed by mise, running as a non-root user. It is a plain OCI image for `linux/amd64` and `linux/arm64`: it works with Docker, Podman and Apple's `container`, and is built for VS Code Dev Containers.
 
-## Features
+## Image
 
-- **🔧 mise Integration**: Seamless Node.js version management
-- **💻 VS Code Optimized**: Pre-configured for Dev Container extension
-- **🔒 Security First**: Non-root execution with hardened runtime environment
-    - No `apt`, `dpkg`, `curl`, etc
-- **📦 TypeScript Ready**: Global TypeScript installation for immediate use
-- **📦 pnpm Ready**: pnpm 12 installed globally for package management
-- **⚡ Multi-Stage Build**: Optimized for both development and production
+| Registry | Image |
+| --- | --- |
+| Docker Hub | `docker.io/lvnacy/node-devcontainer` |
+| GitHub Container Registry | `ghcr.io/lvnacy-containers/node-devcontainer` |
 
-## Quick Start
+Tags: `latest`, semantic versions (`2.0.0`, `2.0`, `2`) and weekly rebuilds (`weekly-YYYYMMDD`).
 
-### Using VS Code Dev Containers
+## Quick start
 
-1. **Prerequisites**: Install [VS Code](https://code.visualstudio.com/) and the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+### VS Code Dev Containers
 
-2. **Open in Container**:
-   - Open VS Code
-   - Configure `.devcontainer/devcontainer.json` (see below)
-   - Command Palette → `Dev Containers: Reopen in Container`
-
-3. **Start Developing**: Your development environment is ready with Node.js 24, npm, pnpm, and TypeScript!
-
-> [!note]
-> It is advised to remove `node_modules` prior to booting into the container as this can create conflicts with the `pnpm` store. Boot into the container, run `pnpm install` and you should be good to go. So long as the lockfile is current, you shouldn't run into any dependency resolution issues.
-
-### Manual Docker Usage
-
-1. Clone this repo and
-
-```bash
-# Build the container
-docker build -t node-devcontainer .
-```
-
-2. Navigate to your project workspace and
-
-```
-# Run interactively
-docker run -it --rm -v "$(pwd)":/workspace node-devcontainer
-
-# Run with proper user mapping (macOS/Linux)
-docker run -it --rm -v "$(pwd)":/workspace --user 1000:1000 node-devcontainer
-```
-
-## Configuration
-
-### Dev Container Integration
-
-Create `.devcontainer/devcontainer.json` in your project:
+Install [VS Code](https://code.visualstudio.com/), the [Dev Containers extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers) and a Docker-compatible runtime. Create `.devcontainer/devcontainer.json` in your project:
 
 ```json
 {
     "name": "Node.js Dev Container",
     "image": "lvnacy/node-devcontainer:latest",
+    "remoteUser": "vscode",
     "customizations": {
         "vscode": {
             "extensions": [
                 "ms-vscode.vscode-typescript-next",
-                "esbenp.prettier-vscode"
+                "dbaeumer.vscode-eslint"
             ]
         }
     }
 }
 ```
 
-### mise Version Management
+Then run `Dev Containers: Reopen in Container` from the Command Palette.
+
+> [!note]
+> Remove `node_modules` before booting into the container, then run `pnpm install` inside it. A host-installed `node_modules` can conflict with the `pnpm` store. So long as the lockfile is current, dependency resolution is unaffected.
+
+### Run directly
+
+From your project directory:
 
 ```bash
-# Pin Node.js version for your project
-mise use node@20
+# Docker
+docker run -it --rm -v "$(pwd)":/workspace lvnacy/node-devcontainer:latest
 
-# Install specific versions
-mise install node@18
-mise install npm@10
+# Podman (rootless)
+podman run -it --rm --userns=keep-id:uid=1000,gid=1000 \
+    -v "$(pwd)":/workspace docker.io/lvnacy/node-devcontainer:latest
 
-# List available versions
-mise ls
+# Apple container (Apple silicon)
+container system start   # first run only
+container run -it --rm -v "$(pwd)":/workspace docker.io/lvnacy/node-devcontainer:latest
 ```
 
-## Architecture
+The Dev Containers extension needs the Docker Engine API, which Apple's `container` does not provide. Use the commands above there.
 
-### Multi-Stage Build Design
-
-- **Builder Stage**: Development tools, mise, Node.js, and TypeScript installation
-- **Runtime Stage**: Minimal production environment with security hardening
-- **VS Code Integration**: Uses `vscode` user convention for seamless IDE integration
-
-### Security Features
-
-- Root account completely disabled
-- Non-privileged user execution
-- Minimal attack surface
-- Optimized layer caching
-
-## Build Arguments
-
-Customize the container build:
-
-- `USERNAME=vscode`: Container username (default: vscode)
-- `USER_UID=1000`: User ID (default: 1000)
-- `USER_GID=1000`: Group ID (default: 1000)
+### Build locally
 
 ```bash
-docker build --build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g) -t node-devcontainer .
+docker build -t node-devcontainer .
+podman build -t node-devcontainer .
+container build -t node-devcontainer .
 ```
 
-## Requirements
+To match your host user, add `--build-arg USER_UID=$(id -u) --build-arg USER_GID=$(id -g)`. All build arguments are listed in the [specification](https://github.com/lvnacy-containers/node-devcontainer/blob/main/.github/SPEC.md#41-build-arguments).
 
-- Docker Engine 20.10+
-- VS Code with Dev Containers extension (for Dev Container usage)
-- Git (for cloning the repository)
+## Per-project toolchains
+
+The toolchain in this image is fixed and read-only. To use different Node.js or pnpm versions in a project, declare them in a `mise.toml` and build a thin derived image from this one. See the [example](https://github.com/lvnacy-containers/node-devcontainer/tree/main/examples/derived-image) and the [specification](https://github.com/lvnacy-containers/node-devcontainer/blob/main/.github/SPEC.md#7-derived-images-per-project-toolchains). This pattern is documented but not yet verified.
+
+## Documentation
+
+- [Specification](https://github.com/lvnacy-containers/node-devcontainer/blob/main/.github/SPEC.md): image contract, Dockerfile design and rationale, CI workflow, runtime compatibility, derived images, verification checklist and known limitations
+- [Changelog](https://github.com/lvnacy-containers/node-devcontainer/blob/main/.github/CHANGELOG.md)
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) file for details.
+MIT License. See [LICENSE](https://github.com/lvnacy-containers/node-devcontainer/blob/main/.github/LICENSE).
 
 ## Contributing
 
 This project is not accepting PRs at this time. If you encounter a bug or have a suggestion to improve the image, please open an issue.
-
----
-
-*This container follows VS Code Dev Container conventions and provides an optimized Node.js development environment suitable for any Node.js project.*

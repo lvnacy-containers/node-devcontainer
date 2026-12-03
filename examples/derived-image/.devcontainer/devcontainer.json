@@ -1,0 +1,8 @@
+{
+    "name": "My project",
+    "build": {
+        "dockerfile": "Dockerfile",
+        "context": ".."
+    },
+    "remoteUser": "vscode"
+}
